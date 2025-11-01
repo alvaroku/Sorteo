@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sorteo de Nombres Fácil y Rápido | Elige un Ganador al Azar</title>
+    <meta
+      name="description"
+      content="Realiza sorteos de nombres fácil y rápido. Introduce una lista de nombres y elige un ganador al azar con animación y sonidos. Ideal para rifas, concursos y juegos."
+    />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:title" content="Sorteo de Nombres Fácil y Rápido" />
+    <meta
+      property="og:description"
+      content="Realiza sorteos de nombres fácil y rápido. Introduce una lista de nombres y elige un ganador al azar."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://speedy-draw.web.app/" />
+    <meta
+      property="og:image"
+      content="https://firebasestorage.googleapis.com/v0/b/speedy-draw.firebasestorage.app/o/resources%2Fpreview.png?alt=media&token=4257fa90-22db-4d14-a7bb-f6bfc2113d2e"
+    />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Sorteo de Nombres Fácil y Rápido" />
+    <meta
+      name="twitter:description"
+      content="Realiza sorteos de nombres fácil y rápido. Introduce una lista de nombres y elige un ganador al azar."
+    />
+    <meta
+      name="twitter:image"
+      content="https://firebasestorage.googleapis.com/v0/b/speedy-draw.firebasestorage.app/o/resources%2Fpreview.png?alt=media&token=4257fa90-22db-4d14-a7bb-f6bfc2113d2e"
+    />
+
+    <!-- Favicon -->
+    <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+  <body
+    class="bg-gray-100 text-gray-800 min-h-screen flex items-center justify-center p-6"
+  >
+    <div class="bg-white rounded-2xl shadow-xl p-6 w-full max-w-lg space-y-6">
+      <h1 class="text-2xl font-bold text-center text-teal-600">
+        🎉 Sorteo
+      </h1>
+
+      <!-- Formulario para agregar nombres -->
+      <div class="flex flex-col sm:flex-row gap-2">
+        <input
+          type="text"
+          id="nameInput"
+          placeholder="Escribe un nombre"
+           class="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500"
+        />
+        <button
+          onclick="addName()"
+          class="bg-teal-600 text-white px-4 py-2 rounded-md hover:bg-teal-700"
+        >
+          Agregar
+        </button>
+      </div>
+
+      <!-- Lista de nombres -->
+      <div
+        id="nameList"
+        class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-gray-700"
+      >
+        <!-- Nombres se agregan dinámicamente aquí -->
+      </div>
+
+      <!-- Botón de sorteo -->
+      <div class="text-center">
+        <button
+          onclick="pickWinner()"
+          class="bg-purple-600 text-white px-6 py-3 rounded-full text-lg font-semibold hover:bg-purple-700 transition"
+        >
+          ¡Sortear!
+        </button>
+      </div>
+
+      <!-- Resultado -->
+      <div
+        id="result"
+        class="text-center text-3xl font-extrabold text-green-600 mt-6 h-12"
+      ></div>
+    </div>
+
+    <script>
+      const nameInput = document.getElementById("nameInput");
+      const nameList = document.getElementById("nameList");
+      const result = document.getElementById("result");
+      let names = [];
+      let intervalId = null;
+
+      function addName() {
+        const input = nameInput.value.trim();
+        if (input === "") return;
+
+        // Separar por coma y limpiar espacios
+        const newNames = input
+          .split(",")
+          .map((n) => n.trim())
+          .filter((n) => n !== "");
+
+        // Evitar duplicados (opcional)
+        newNames.forEach((n) => {
+          //if (!names.includes(n)) {
+          names.push(n);
+          //}
+        });
+
+        renderList();
+        nameInput.value = "";
+        result.textContent = "";
+      }
+
+      // Detectar tecla Enter en el input
+      nameInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          addName();
+        }
+      });
+
+      function renderList() {
+        nameList.innerHTML = "";
+        names.forEach((name, index) => {
+          const div = document.createElement("div");
+          div.className = `flex justify-between items-center px-3 py-2 bg-gray-200 rounded-md transition-all duration-200`;
+          div.dataset.index = index;
+          div.innerHTML = `
+      <span class="truncate">${name}</span>
+      <button onclick="removeName(${index})" class="text-red-500 hover:text-red-700">✕</button>
+    `;
+          nameList.appendChild(div);
+        });
+      }
+
+      function removeName(index) {
+        names.splice(index, 1);
+        renderList();
+      }
+
+      function highlight(index, className) {
+        document.querySelectorAll("#nameList > div").forEach((div) => {
+          div.classList.remove("bg-yellow-300", "bg-green-300", "font-bold");
+        });
+        const div = document.querySelector(
+          `#nameList > div[data-index="${index}"]`
+        );
+        if (div) {
+          div.classList.add(className, "font-bold");
+        }
+      }
+
+      function pickWinner() {
+        if (names.length === 0) {
+          result.textContent = "Agrega al menos un nombre.";
+          result.className = "text-center text-red-500 font-bold";
+          return;
+        }
+
+        let duration = 3000; // total de la animación
+        let interval = 100; // tiempo entre nombres
+        let elapsed = 0;
+        let lastIndex = -1;
+
+        result.className =
+          "text-center text-3xl font-extrabold text-purple-600 animate-pulse";
+        intervalId = setInterval(() => {
+          const index = Math.floor(Math.random() * names.length);
+          if (index !== lastIndex) {
+            highlight(index, "bg-yellow-300");
+            result.textContent = names[index];
+            lastIndex = index;
+          }
+
+          elapsed += interval;
+
+          if (elapsed > duration * 0.5) interval += 20;
+
+          if (elapsed >= duration) {
+            clearInterval(intervalId);
+            const winnerIndex = Math.floor(Math.random() * names.length);
+            const winner = names[winnerIndex];
+            highlight(winnerIndex, "bg-green-300");
+            result.className =
+              "text-center text-4xl font-extrabold text-green-600 animate-bounce mt-6";
+            result.textContent = `🎉 ${winner} 🎉`;
+          }
+        }, interval);
+      }
+    </script>
+  </body>
+</html>
