@@ -1,6 +1,7 @@
 {
   "hosting": {
-    "public": "/",
+    "site":"free-speedy-draw",
+    "public": "public",
     "ignore": [
       "firebase.json",
       "**/.*",
