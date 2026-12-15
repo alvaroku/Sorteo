@@ -1,0 +1,36 @@
+# Stack propio del Sorteo de Nombres (sorteo.kudev.mx). Vive en el VPS en /opt/sorteo
+# y se despliega desde este repo (.github/workflows/deploy.yml), independiente
+# de cualquier otro proyecto del servidor.
+#
+#   docker compose -f /opt/sorteo/docker-compose.yml up -d
+
+name: sorteo
+
+services:
+  # Sirve los archivos estaticos. NO termina TLS ni toca certificados: eso lo
+  # hace el borde, que es el dueno de los puertos 80/443 del VPS.
+  web:
+    image: nginx:alpine
+    container_name: sorteo-web
+    # Sin 'ports': no se publica nada a internet. Solo lo alcanza el borde por
+    # la red interna de Docker, en http://sorteo-web:80.
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      # El workflow hace rsync de public/ a esta ruta del host.
+      - /var/www/sorteo.kudev.mx:/srv:ro
+    networks:
+      - proxy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  # Red que ya existe, creada por el borde (repo 'borde').
+  # 'external: true' significa que este compose la usa pero no la administra:
+  # nunca la crea ni la borra, asi que no puede afectar a los demas proyectos.
+  proxy:
+    name: ${RED_COMPARTIDA:-borde}
+    external: true

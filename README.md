@@ -33,3 +33,20 @@
 - Sorteos de premios en empresas
 - Dinámicas de grupo y juegos
 - ¡Y cualquier situación donde necesites elegir al azar!
+
+## 🚀 Despliegue
+
+Se publica en **https://sorteo.kudev.mx** desde el VPS, igual que `kudev`:
+
+```
+push a master
+  -> rsync public/        -> /var/www/sorteo.kudev.mx   (host del VPS)
+  -> scp deploy/*         -> /opt/sorteo/
+  -> docker compose up -d (contenedor sorteo-web, nginx:alpine, sin puertos publicados)
+  -> verifica que sorteo-web responda
+```
+
+El TLS lo termina el borde (`borde-caddy`, repo `borde`) desde `sitios/sorteo.caddy`.
+
+Secrets del repo: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` (obligatorios) y
+`VPS_PORT`, `VPS_PATH`, `VPS_STACK_PATH` (opcionales).

@@ -1,0 +1,88 @@
+name: Deploy to VPS
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-vps-sorteo
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+      # Donde viven los archivos del sitio en el host.
+      VPS_PATH: ${{ secrets.VPS_PATH || '/var/www/sorteo.kudev.mx' }}
+      # Donde vive el stack de Docker del sitio.
+      STACK_PATH: ${{ secrets.VPS_STACK_PATH || '/opt/sorteo' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup SSH key
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          # Normaliza CRLF -> LF y garantiza el salto de linea final,
+          # si no openssh falla con "error in libcrypto".
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' | sed -e '/^$/d' > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          # Falla temprano y con un mensaje claro si la llave no es valida
+          ssh-keygen -y -f ~/.ssh/id_deploy > /dev/null \
+            || { echo "::error::VPS_SSH_KEY invalida. Debe ser la llave PRIVADA completa (BEGIN/END incluidos) y sin passphrase."; exit 1; }
+          ssh-keyscan -p "$VPS_PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts
+          # Ojo: ssh usa -p para el puerto, scp usa -P (en scp, -p es "preservar
+          # timestamps" y el puerto se le colaria como nombre de archivo).
+          echo "SSH_OPTS=-i $HOME/.ssh/id_deploy -p $VPS_PORT -o IdentitiesOnly=yes -o BatchMode=yes" >> "$GITHUB_ENV"
+          echo "SCP_OPTS=-i $HOME/.ssh/id_deploy -P $VPS_PORT -o IdentitiesOnly=yes -o BatchMode=yes" >> "$GITHUB_ENV"
+
+      - name: Rsync public/ to VPS
+        run: |
+          rsync -avz --delete \
+            -e "ssh $SSH_OPTS" \
+            --rsync-path "mkdir -p '$VPS_PATH' && rsync" \
+            public/ \
+            "$VPS_USER@$VPS_HOST:$VPS_PATH/"
+          # El servidor corre como otro usuario dentro del contenedor y necesita leer.
+          ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" "chmod -R a+rX '$VPS_PATH'"
+
+      - name: Copiar el stack de Docker
+        run: |
+          ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" "mkdir -p '$STACK_PATH'"
+          scp $SCP_OPTS deploy/docker-compose.yml deploy/nginx.conf \
+            "$VPS_USER@$VPS_HOST:$STACK_PATH/"
+
+      - name: Levantar el contenedor
+        run: |
+          # 'up -d' es idempotente: si nada cambio no recrea nada, y los
+          # archivos del sitio se leen del disco sin necesidad de reiniciar.
+          ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" \
+            "docker compose -f '$STACK_PATH/docker-compose.yml' up -d --remove-orphans"
+
+      - name: Verificar
+        run: |
+          # Si el contenedor se acaba de crear, nginx tarda un momento en
+          # aceptar conexiones: se reintenta en vez de fallar en el primer try.
+          # Ojo con 'localhost' aqui: dentro del contenedor resuelve a ::1 y
+          # daria "Connection refused" aunque el sitio este bien.
+          ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" '
+            for i in 1 2 3 4 5; do
+              if docker exec sorteo-web wget -qO- --spider http://127.0.0.1/ 2>/dev/null; then
+                echo "sorteo-web responde OK"
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "sorteo-web no respondio tras 5 intentos"
+            docker logs sorteo-web --tail 30
+            exit 1'
+
+      - name: Cleanup
+        if: always()
+        run: rm -f ~/.ssh/id_deploy
